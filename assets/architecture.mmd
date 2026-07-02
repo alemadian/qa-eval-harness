@@ -1,0 +1,28 @@
+%% Source for assets/architecture.png (rendered with mermaid, theme: neutral).
+%% Left: the system under test, behind one adapter, on a frozen per-case fixture.
+%% Right: the three scoring layers, cheapest first, feeding the gate and the
+%% drift monitor. The judge is itself checked against human labels.
+flowchart LR
+    subgraph SUT["System under test: your QA hub, behind one adapter"]
+        direction TB
+        A["Golden case<br/>(question + frozen source fixture)"] --> B["SystemAdapter"]
+        B --> C["Retrieve over the frozen fixture only"]
+        C --> D{"Groundable context?"}
+        D -->|yes| E["Answer with citations<br/>(prompt = question + retrieved snippets)"]
+        D -->|no| F["Abstain, fail closed<br/>(no model call, no spend)"]
+        E --> P["SUTOutput<br/>(answer, citations, retrieved ids,<br/>fail-closed accounting)"]
+        F --> P
+    end
+    subgraph HARNESS["The harness: three layers, cheapest first"]
+        direction TB
+        G["Layer 1: deterministic checks<br/>grounding isolation, citation resolvability,<br/>citation coverage, fail-closed abstention"]
+        G --> H["Layer 2: retrieval metrics<br/>recall@k, precision@k, MRR, nDCG<br/>(isolated from generation)"]
+        H --> I["Layer 3: model-as-judge<br/>faithfulness, correctness, citation correctness<br/>span quotes + hardest-decoy swap"]
+        I -.-> J["Judge calibration:<br/>verdicts trusted only while the judge<br/>agrees with hand labels"]
+        I --> K["Scoreboard<br/>headline + per-slice + per-case"]
+        K --> L{"CI gate<br/>Tier 1 hard, Tier 2 delta vs baseline"}
+        L --> M["Merge allowed"]
+        L --> N["Merge blocked"]
+        K -.-> O["Nightly drift<br/>frozen split to time series, alarms on drift"]
+    end
+    P == "scored by every layer" ==> G

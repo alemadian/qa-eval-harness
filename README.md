@@ -1,104 +1,185 @@
-# qaeval - an evaluation harness for a cited, multi-source QA hub
+# qaeval
 
-This is a reference evaluation harness for a **retrieval-augmented question
-answering hub**: a system that answers a natural-language question by
-retrieving over grounded sources, returns reasoning with **inline citations to
-the exact passages it used**, and **abstains (fails closed)** when it cannot
-ground an answer.
+[![CI](https://github.com/alemadian/qa-eval-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/alemadian/qa-eval-harness/actions/workflows/ci.yml)
 
-The point of the harness is to make "how do you know it works?" a number, not
-a vibe. Every claim the system makes is checked against a source it cited, on a
-fixed set of questions whose correct answers are curated by hand, gated in CI,
-and watched over time.
+![qaeval social preview](assets/social-preview.png)
 
-It runs end to end out of the box against an in-process fake QA hub, with **zero
-third-party dependencies** (Python 3.10+ standard library only; `pytest` is the
-only dev dependency).
+A proof-of-work evaluation harness for a **retrieval-augmented question
+answering system that cites its sources**: an agent that answers from grounded
+passages, points at the exact snippets it relied on, and abstains (fails
+closed) when it can't ground an answer. The harness makes the answer to
+whether that system works a number, not a vibe: every claim is checked against
+a source the agent cited, on a fixed set of hand-curated questions, gated in
+CI, and watched over time.
 
----
+It runs end to end out of the box against a bundled in-process QA hub, with
+**zero third-party dependencies** (Python 3.10+ standard library; `pytest` is
+the only dev dependency).
+
+## At a glance
+
+- **Surface:** cited, multi-source question answering over frozen per-case fixtures.
+- **Trust rule:** answer only from retrieved context, cite the exact snippet, abstain when nothing grounds the answer, and never spend a model call on empty context.
+- **Eval layer:** deterministic trust checks, retrieval metrics, a calibrated model-as-judge, trajectory scoring, drift alarms, and a layered CI gate.
+- **Headline metric:** faithfulness_rate, the share of answers where every claim is entailed by the cited source, read next to abstention_recall and over_refusal_rate so neither failure direction can hide.
+- **Honesty boundary:** the bundled hub and judge are deliberate, documented stand-ins; the demo exists to show the harness catching real classes of failure, not to post a rigged 1.0.
+
+## What it looks like
+
+Run the suite against the bundled hub and you get the scoreboard:
+
+```text
+$ qaeval run --data data/golden
+
+Cases: 10   judge: on
+
+  deterministic_pass_rate     1.000
+  faithfulness_rate           0.625
+  answer_correctness          1.000
+  citation_precision          0.750
+  citation_coverage           1.000
+  abstention_recall           1.000
+  over_refusal_rate           0.000
+  retrieval_recall_at_k       1.000
+  rerank_mrr                  1.000
+  multi_step_task_success     1.000
+```
+
+The demo of the harness doing its job is `data/golden_buggy/`: four cases where
+the bundled hub misbehaves on purpose (it leaks the gold answer into the
+prompt, cites a snippet it never retrieved, and answers two questions it
+should have refused). The gate catches every one, names the check that fired,
+and exits non-zero:
+
+```text
+$ qaeval baseline --data data/golden --out baseline.json
+$ qaeval gate --data data/golden_buggy --baseline baseline.json
+
+Cases: 4   judge: on
+  ...
+GATE: BLOCK
+  [x] Tier 1 FAILED: deterministic checks not 100% green (0.000). Offending cases: ['leakbug-0201', 'overcite-0202', 'greedyanswer-0203', 'trap-timesensitive-0204']
+  [x] Tier 2 FAILED: faithfulness_rate dropped -0.125 (baseline 0.625 -> 0.500, tolerance 0.010).
+  [x] Tier 2 FAILED: citation_precision dropped -0.750 (baseline 0.750 -> 0.000, tolerance 0.010).
+  [x] Tier 2 FAILED: abstention_recall dropped -1.000 (baseline 1.000 -> 0.000, tolerance 0.000).
+  [x] Tier 2 FAILED: new golden case(s) do not pass: ['leakbug-0201', 'overcite-0202', 'greedyanswer-0203', 'trap-timesensitive-0204']
+
+$ echo $?
+1
+```
+
+And the judge itself has to earn trust before its scores mean anything:
+
+```text
+$ qaeval calibrate --data data/golden --labels data/calibration/human_labels.jsonl
+
+judge-vs-human calibration  (n=12)
+  overall exact agreement: 0.833 (min required 0.700) -> TRUSTED
+  faithfulness           exact=0.600 within1=1.000 mae=0.400 (n=5)
+  answer_correctness     exact=1.000 within1=1.000 mae=0.000 (n=5)
+  citation_correctness   exact=1.000 within1=1.000 mae=0.000 (n=2)
+```
+
+## How it works
+
+The harness never talks to the system under test directly. Everything goes
+through one `SystemAdapter`, driven over a frozen per-case fixture, and the
+same adapter contract and the same scoring run whether the system behind it is
+the bundled fake or your production hub. Swap in your real system and the gate
+measures the upgrade on identical terms.
+
+![qaeval architecture: the system under test behind one adapter, scored by three layers cheapest-first, feeding the CI gate and the drift monitor](assets/architecture.png)
+
+<sub>Diagram source: [`assets/architecture.mmd`](assets/architecture.mmd)</sub>
+
+## Why this exists
+
+A demo shows a system can succeed once. It says nothing about how often it
+fails, or how it fails when it does. For a QA system that cites sources, the
+question that matters is concrete: when it answers, is every claim actually
+supported by the passage it pointed at, and when it can't know, does it say
+so? This repo answers that with numbers on every dimension that matters, gated
+before merge, logged over time.
+
+The discipline underneath is fail-closed grounding: the prompt may contain
+only the question and the retrieved passages, every citation must resolve to
+something actually retrieved, and an empty context means abstain without
+spending a model call. The deterministic layer proves those properties
+mechanically on every commit. The judge layer scores what mechanics can't
+(faithfulness, correctness, whether each citation supports its specific
+claim), and the judge is trusted only while it agrees with hand labels. The
+gate then refuses any change that makes the numbers worse.
+
+## Quickstart
+
+```bash
+git clone https://github.com/alemadian/qa-eval-harness.git
+cd qa-eval-harness
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+# 1) run the suite against the bundled hub (deterministic + retrieval + judge)
+qaeval run --data data/golden
+
+# 2) save the current scores as the green baseline
+qaeval baseline --data data/golden --out baseline.json
+
+# 3) run the CI gate against the buggy split; it BLOCKS and exits non-zero
+qaeval gate --data data/golden_buggy --baseline baseline.json; echo $?   # -> 1
+
+# 4) judge-vs-human calibration on the hand-labeled subset
+qaeval calibrate --data data/golden --labels data/calibration/human_labels.jsonl
+
+# 5) drift: re-run the frozen split, append to a time series, alarm on drift
+qaeval drift --data data/golden --timeseries history.jsonl
+
+# the test suite
+pytest -q
+```
 
 ## How it scores: three layers, cheapest first
 
 A build fails fast before any model-judge spend.
 
-1. **Deterministic checks** (`qaeval/deterministic.py`) - no model, sub-second,
-   run on every commit. Pure pytest-style assertions, zero nondeterminism:
-   - **grounding isolation** - the prompt the agent built contains only the
-     question and the retrieved snippets, *never* the gold answer. Proves the
-     answer came from context, not leakage.
-   - **citation resolvability** - every citation resolves to a snippet id that
-     was actually retrieved. A citation to a non-retrieved source is a hard fail.
-   - **citation coverage** - load-bearing answer sentences are not left uncited.
-   - **abstention / fail-closed** - on the must-abstain split the agent abstains
-     and, when context is empty, *no model call is made* (no spend before
-     grounding).
+1. **Deterministic trust checks** (`qaeval/deterministic.py`), no model,
+   sub-second, on every commit:
+   - **grounding isolation**: the prompt the agent built contains the question
+     and the retrieved snippet text (the actual passage bodies, not just their
+     ids) and never the gold answer. Proves the answer came from context, not
+     leakage.
+   - **citation resolvability**: every citation resolves to a snippet that was
+     actually retrieved. A citation to a non-retrieved source is a hard fail.
+   - **citation coverage**: no load-bearing answer sentence is left uncited.
+   - **abstention / fail-closed**: on the must-abstain split the agent
+     abstains, and when context is empty it made no model call at all (no
+     spend before grounding).
 
-2. **Retrieval / rerank evaluation** (`qaeval/retrieval.py`) - recall@k,
-   precision@k, MRR and nDCG against gold source ids, isolated from generation
-   so a regression points at the right layer.
+2. **Retrieval evaluation** (`qaeval/retrieval.py`): recall@k, precision@k,
+   MRR, and nDCG against the gold source ids, isolated from generation so a
+   regression points at the right layer.
 
-3. **Model-as-judge with versioned rubrics** (`qaeval/judges/`) - run nightly
-   and pre-merge, not on every keystroke. A separate judge model scores three
-   axes on an anchored 0/1/2 scale and is forced to **quote the supporting span
-   before scoring** (anti-bias). Citation correctness uses a **position-swapped
-   decoy** so a citation must beat an alternative snippet to count:
-   - **faithfulness** - is every claim entailed by the cited snippet, no added
-     facts.
-   - **answer correctness** - does it match the gold answer's meaning.
-   - **citation correctness** - does each citation support the *specific* claim
-     it is attached to (catches plausible-but-wrong pointers).
+3. **Model-as-judge** (`qaeval/judges/`), versioned rubric, anchored 0/1/2
+   scale: faithfulness, answer correctness, and citation correctness. The
+   judge must quote the supporting span before it scores. For citation
+   correctness each pairing is re-scored against the hardest available decoy
+   (the most lexically similar non-cited snippet), and the axis is set by the
+   weakest citation, so one plausible-but-wrong pointer can't hide behind
+   several good ones. The judge model id, temperature, seed, and prompt
+   version are pinned in `JudgeConfig` and recorded in every verdict, because
+   the judge is itself a dependency that drifts.
 
-   The judge model id, temperature, seed and prompt version are pinned in
-   `JudgeConfig` and recorded in every verdict, because the judge is itself a
-   dependency that can drift.
-
-On top of those: **multi-step trajectory scoring** (task success = correct end
-state AND every reasoning checkpoint hit), **judge calibration** against
-hand labels, **drift detection** over the frozen split, and a **layered CI
-gate**.
-
----
-
-## Install and run the demo
-
-```bash
-cd qa-eval-harness
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"        # or: pip install pytest   (only needed for tests)
-
-# 1) run the suite against the fake hub (deterministic + retrieval + judge)
-python -m qaeval.cli run --data data/golden
-
-# 2) save the current scores as the green baseline
-python -m qaeval.cli baseline --data data/golden --out baseline.json
-
-# 3) run the CI gate against a buggy system; it BLOCKS and exits non-zero
-python -m qaeval.cli gate --data data/golden_buggy --baseline baseline.json
-echo $?     # -> 1
-
-# 4) judge-vs-human calibration on the hand-labeled subset
-python -m qaeval.cli calibrate --data data/golden --labels data/calibration/human_labels.jsonl
-
-# 5) drift: run the frozen split, append to a time series, alarm on drift
-python -m qaeval.cli drift --data data/golden --timeseries history.jsonl
-
-# run the test suite
-pytest -q
-```
-
-The demo ships a fake hub with **intentional, documented bugs** in
-`data/golden_buggy/` (answer leakage into the prompt, a phantom citation, two
-over-confidence failures). The gate catches each one and tells you exactly
-which check fired - that is the demo of the harness doing its job.
-
----
+On top of those: **trajectory scoring** for multi-hop and aggregation cases
+(task success requires the correct end state and every reasoning checkpoint,
+so a lucky right answer through wrong reasoning reads as the failure it is),
+**judge calibration** against hand labels, and **drift detection** over the
+frozen split with a band per metric. Higher-is-better metrics alarm only on a
+drop; over_refusal_rate alarms in either direction, because a system going
+quiet to stay safe is also a failure.
 
 ## Wiring up your real system
 
-The harness never talks to the QA hub directly. It talks to a
-`SystemAdapter` (`qaeval/adapter.py`). To evaluate a real system, write one
-subclass that calls your service over the **frozen per-case fixture** and
-returns a `SUTOutput`:
+Write one adapter that calls your service over the frozen per-case fixture
+and returns a `SUTOutput`:
 
 ```python
 from qaeval import SystemAdapter, SUTOutput, GoldenCase, Citation
@@ -121,53 +202,58 @@ def make_adapter():            # a zero-arg factory the CLI can import
     return MyHubAdapter()
 ```
 
-Then point the CLI at it:
-
 ```bash
-python -m qaeval.cli gate --adapter mypkg.eval:make_adapter --baseline baseline.json
+qaeval gate --adapter mypkg.eval:make_adapter --baseline baseline.json
 ```
 
-A **real judge** is the same idea: subclass `JudgeClient`, call your provider
-at temperature 0 with a fixed seed, return the JSON verdict, and pass
-`--judge mypkg.eval:make_judge`. See `examples/real_judge_adapter.py` for a
-skeleton.
-
----
+A real judge is the same move: subclass `JudgeClient`, call your provider at
+temperature 0 with a fixed seed, return the JSON verdict, and pass
+`--judge mypkg.eval:make_judge`. See `examples/real_judge_adapter.py` for
+both skeletons, and `examples/github-actions.yml` for wiring the gate into
+your own repo's CI.
 
 ## The golden dataset
 
-One JSON object per line in `data/golden/*.jsonl`. The schema is enforced on
-load (a malformed case blocks the build, it is never silently skipped). Each
-case carries the question, the **frozen source snapshot** it should retrieve
+One JSON object per line in `data/golden/*.jsonl`. Loading is strict: a
+malformed case, a duplicate id, a gold source id that doesn't exist in the
+fixture, an answerable case missing its gold answer, and even an unknown field
+name are all load errors that block the build. Nothing is silently skipped,
+because a silently-dropped behavior label is exactly the kind of quiet failure
+the harness exists to prevent.
+
+Each case carries the question, the frozen source snapshot it should retrieve
 over, the gold answer, the gold supporting source ids, an expected-behavior
-label (including `unanswerable_must_abstain`), a difficulty
-(single-hop / multi-hop / aggregation), an adversarial tag, and optional
-trajectory checkpoints. See `qaeval/schema.py` for the full, documented schema.
+label (including `unanswerable_must_abstain`), a difficulty (single-hop,
+multi-hop, aggregation), an optional adversarial tag, and optional trajectory
+checkpoints. See `qaeval/schema.py` for the documented schema.
 
 Two splits matter:
-- **frozen** - never changes; the drift baseline.
-- **living** - grows by one permanent regression case every time a real
-  production miss surfaces.
 
----
+- **frozen**: never changes; the drift baseline.
+- **living**: grows by one permanent regression case every time a real
+  production miss surfaces, so the set gets harder exactly where the system
+  has already proven it can fail.
 
 ## The CI gate
 
-`qaeval/gating.py` implements a layered merge gate (`gate` exits non-zero on
-block):
+`qaeval/gating.py` implements a layered merge gate, and this repo runs it on
+itself: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) tests on
+Python 3.10 / 3.12 / 3.14, gates every push against the committed
+[`ci-baseline.json`](ci-baseline.json), and then proves the gate has teeth by
+gating the buggy split and failing the build if that ever passes.
 
-- **Tier 1 (hard):** deterministic checks must be 100% green. Any failed check
-  or adapter error blocks the merge, full stop.
+- **Tier 1 (hard):** deterministic checks must be 100% green. Any failed
+  check or adapter error blocks the merge, full stop.
 - **Tier 2 (delta vs baseline):** judge metrics are gated on movement against
-  the last green baseline, not an absolute floor. A PR may not drop
+  the last green baseline, not an absolute floor. A change may not drop
   faithfulness, citation precision, or abstention recall beyond a small
-  tolerance; **no single previously-passing case may regress**; and any new
-  case added in the PR must pass.
+  tolerance (zero tolerance for abstention recall); no single
+  previously-passing case may regress; and any new case must pass.
 
-`examples/github-actions.yml` shows the gate wired into a PR with the report
-posted as a comment.
-
----
+Updating the baseline is a deliberate act (`qaeval baseline --data
+data/golden --out ci-baseline.json`) that shows up as a reviewable diff, never
+a side effect of the run. A gate run with a missing baseline file fails hard
+rather than silently skipping Tier 2.
 
 ## Layout
 
@@ -175,12 +261,12 @@ posted as a comment.
 qaeval/
   schema.py        dataclasses + strict loaders for cases and SUT output
   dataset.py       JSONL loading, validation, slicing
-  adapter.py       SystemAdapter interface + FakeQAHub reference implementation
-  deterministic.py layer 1 checks (no model)
+  adapter.py       SystemAdapter interface + the bundled reference hub
+  deterministic.py layer 1 trust checks (no model)
   retrieval.py     layer 2 recall@k / MRR / nDCG
   judges/
     client.py      JudgeClient interface + offline FakeJudgeClient + JudgeConfig
-    model_judge.py layer 3 rubric-based judging (span-quoting, decoy swap)
+    model_judge.py layer 3 rubric judging (span quotes, hardest-decoy swap)
     calibration.py judge-vs-human agreement tracker
   trajectory.py    multi-step checkpoint scoring
   runner.py        drives the adapter over a suite, collects all layers
@@ -194,20 +280,62 @@ data/
   golden_buggy/    cases that demonstrate what the gate catches
   calibration/     hand-labeled judge-calibration subset
 tests/             pytest suite covering every layer end to end
-examples/          real-judge skeleton + GitHub Actions workflow
+examples/          real-adapter + real-judge skeletons, CI wiring for your repo
 ```
 
----
+## What this is not
 
-## Notes on honest design choices
+- Not a QA system. It's the harness that scores one. The bundled hub exists so
+  everything runs out of the box, and so the buggy split has something real to
+  catch.
+- Not a benchmark. The golden set here is a working demo of the format and the
+  failure taxonomy, not a claim about any model's ability. Your golden set is
+  the one that matters, and the loader holds it to the same strict rules.
+- Not an oracle. A green gate means no measured regression against your
+  baseline on your cases. It says nothing about failure modes your cases
+  don't cover yet, which is exactly why the living split grows from
+  production misses.
+- Not a security boundary. Grounding isolation proves the gold answer wasn't
+  handed to the model; it doesn't defend against adversarial content inside
+  the retrieved passages themselves.
 
-- The bundled fake judge is **mechanical** (token-overlap against the cited
-  span), so headline faithfulness on the demo lands around 0.6, not a rigged
-  1.0. That is on purpose - it shows the pipeline measures something real. A
-  production judge replaces it via the `JudgeClient` interface.
-- `abstention_recall` and `over_refusal_rate` are reported as a **pair**: the
-  first shows how often the system refuses when it should, the second shows how
-  often it refuses when it shouldn't, so both failure directions are visible.
-- Faithfulness is reported as a **rate of fully-faithful answers**, not an
-  average of partial credit: a partially-faithful answer still contains an
+## Honest design notes
+
+- The bundled judge is **mechanical** (token overlap against the cited span),
+  which is why headline faithfulness on the demo lands at 0.625 instead of a
+  rigged 1.0. The pipeline measures something real, and the calibration
+  command exists to tell you when a judge (mechanical or model) should no
+  longer be trusted. A production judge swaps in behind `JudgeClient`.
+- The bundled retriever is lexical with a relevance floor. The floor is what
+  makes fail-closed reachable: an out-of-corpus question retrieves nothing,
+  and the hub must abstain without a model call. An embedding retriever drops
+  in behind the same adapter.
+- faithfulness_rate counts only fully-faithful answers rather than averaging
+  partial credit, because a partially-faithful answer still contains an
   unsupported claim.
+- abstention_recall and over_refusal_rate are reported as a pair, so a system
+  that goes quiet to protect its faithfulness number is visible immediately.
+- An adapter crash is scored as a failed case (Tier 1 block), never a harness
+  crash, so one bad deploy can't take the scoreboard down with it.
+
+## Known limitations (tracked, not hidden)
+
+- The demo dataset is small on purpose: 10 golden cases plus 4 buggy ones,
+  sized to demonstrate the format, the slicing, and every check with output
+  you can read in one screen. It is not a statistically meaningful sample;
+  point the harness at your own few hundred cases for that.
+- The judge-calibration demo runs on 12 hand labels, enough to exercise the
+  agreement math end to end, not enough to certify a judge. The mechanical
+  judge's 0.600 exact agreement on faithfulness is the honest tell that it's
+  a stand-in.
+- Claim splitting (`split_claims`) is a sentence-level heuristic. A compound
+  sentence that bundles a supported clause with an unsupported one is judged
+  as a unit; decomposing into atomic claims before scoring is the obvious next
+  hardening and belongs to a model, not a regex.
+- The citation-coverage check verifies every load-bearing sentence carries a
+  resolvable citation, not that the cited snippet semantically supports it.
+  That's deliberate layering: semantic support is the judge's
+  citation-correctness axis, so the deterministic layer stays deterministic.
+- Drift detection compares against a trailing window in a local JSONL time
+  series. Real deployments should ship that series somewhere durable and page
+  through their own alerting; the `notify` hook is where that wiring goes.

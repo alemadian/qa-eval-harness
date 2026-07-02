@@ -1,11 +1,14 @@
-# Example CI wiring for the QA-hub eval gate.
+# Example CI wiring for YOUR repo, evaluating YOUR system with qaeval.
+# (This repo's own gate lives in .github/workflows/ci.yml; this file is the
+# template for the repo that owns the QA hub and its golden set.)
 #
 # Two jobs:
 #   - fast:  deterministic + retrieval only, runs on every push. No judge spend.
 #   - gate:  full gate (incl. model judge) on pull requests, posts the report
 #            as a PR comment and blocks the merge on a regression.
 #
-# Drop your real adapter/judge factories into the --adapter / --judge flags.
+# Drop your real adapter/judge factories into the --adapter / --judge flags,
+# and commit a baseline.json generated on a known-green commit.
 name: qa-eval
 
 on:
