@@ -157,6 +157,10 @@ def test_adapter_receives_no_gold_labels():
     view = case.view()
     for label in ("gold_answer", "gold_source_ids", "expected_behavior", "checkpoints"):
         assert not hasattr(view, label)
+    # the golden id is label-bearing ("abstain-0006" names the behavior), so
+    # the view's id must be opaque
+    assert view.id != case.id
+    assert case.id not in view.id
 
 
 def test_gate_blocks_when_answerable_case_starts_abstaining():

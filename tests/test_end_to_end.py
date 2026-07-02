@@ -20,8 +20,9 @@ def test_cli_gate_blocks_on_buggy(tmp_path, capsys):
     # build a clean baseline first
     base = tmp_path / "baseline.json"
     assert main(["baseline", "--data", GOLDEN, "--out", str(base)]) == 0
-    # gating the buggy set against it must block (exit code 1)
-    code = main(["gate", "--data", BUGGY, "--baseline", str(base)])
+    # gating the buggy set with the buggy adapter must block (exit code 1)
+    code = main(["gate", "--data", BUGGY, "--baseline", str(base),
+                 "--adapter", "qaeval.buggy_hub:make_adapter"])
     assert code == 1
     assert "BLOCK" in capsys.readouterr().out
 

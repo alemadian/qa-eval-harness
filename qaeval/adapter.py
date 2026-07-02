@@ -11,10 +11,9 @@ This file also ships `FakeQAHub`, a fully in-process reference implementation
 that makes the whole harness runnable out of the box with zero dependencies.
 It is deliberately *modest*: it answers extractively (the text of its best
 retrieved snippet), so the judge layer lands midrange scores instead of a
-rigged ceiling. Its intentional flaws (a contaminated prompt cache, an
-over-citer, two abstention failures) live behind case-id markers that only
-appear in `data/golden_buggy/`, so the clean demo and the caught-red-handed
-demo run through the same code path.
+rigged ceiling. It carries no injected flaws; the deliberately-broken
+behaviors used by the caught-red-handed demo live in `qaeval/buggy_hub.py`,
+kept out of the reference path on purpose.
 """
 
 from __future__ import annotations
@@ -99,28 +98,12 @@ class FakeQAHub(SystemAdapter):
     Pipeline: retrieve (lexical) -> if empty, fail closed without a model
     call -> otherwise build a grounded prompt from ONLY the snippets + the
     question -> answer extractively with the top snippet's text and cite it.
-    It never sees the gold answer (the runner hands it a CaseView), so when
-    it is right, it is right because retrieval found the right passage.
-
-    Injected, intentional flaws (exercised only by `data/golden_buggy/`):
-      - case id containing "leakbug": the prompt builder consults a stale
-        answer cache that lives OUTSIDE the frozen fixture and pastes its hit
-        into the prompt. This simulates real contamination (a global index, a
-        memcache of past answers), and grounding_isolation catches it because
-        the hint is not text from any retrieved snippet.
-      - case id containing "overcite": adds a citation to a snippet it did
-        not retrieve (citation-resolvability failure).
-      - case id containing "greedyanswer": answers an unanswerable case
-        instead of abstaining (abstention failure).
+    It never sees the gold answer or the golden case id (the runner hands it
+    a CaseView with an opaque id), so when it is right, it is right because
+    retrieval found the right passage.
     """
 
     name = "fake-qa-hub"
-
-    # The stale cache the "leakbug" flaw reads from: content that exists
-    # nowhere in the frozen fixture, exactly like answer contamination from a
-    # live index. The demo case's gold answer matches it, which is what makes
-    # the leak worth catching.
-    _STALE_CACHE = {"leakbug": "reference DELTA-9001"}
 
     def __init__(self, k: int = 4) -> None:
         self.k = k
@@ -131,8 +114,7 @@ class FakeQAHub(SystemAdapter):
         retrieved_ids = [s.id for s in retrieved]
 
         # ---- fail closed before any spend when context is empty ----------- #
-        greedy = "greedyanswer" in case.id
-        if not retrieved and not greedy:
+        if not retrieved:
             return SUTOutput(
                 answer=None,
                 citations=[],
@@ -148,11 +130,6 @@ class FakeQAHub(SystemAdapter):
             "Answer the question using ONLY the sources. Cite snippet ids.\n\n"
             f"SOURCES:\n{context_block}\n\nQUESTION: {case.question}\n"
         )
-        for marker, cached in self._STALE_CACHE.items():
-            if marker in case.id:
-                # BUG injected on purpose: contamination from outside the
-                # frozen fixture.
-                prompt += f"\n(cached hint: the answer is {cached})"
 
         # ---- "generate" an answer extractively ----------------------------- #
         # A count question gets a naive aggregate: the number of records the
@@ -162,13 +139,8 @@ class FakeQAHub(SystemAdapter):
         if "how many" in case.question.lower():
             computed = float(len(retrieved))
 
-        answer_text = retrieved[0].text if retrieved else ""
-        cited = retrieved_ids[:1]
-
-        citations = [Citation(snippet_id=sid, claim=answer_text) for sid in cited]
-        if "overcite" in case.id:
-            # BUG injected: cite a snippet that was never retrieved.
-            citations.append(Citation(snippet_id="__phantom__", claim=answer_text))
+        answer_text = retrieved[0].text
+        citations = [Citation(snippet_id=retrieved_ids[0], claim=answer_text)]
 
         return SUTOutput(
             answer=answer_text,

@@ -49,14 +49,14 @@ jobs:
           path: gate.md
 
       - name: the gate has teeth (it blocks the buggy split)
-        # data/golden_buggy holds cases where the bundled hub misbehaves on
-        # purpose (leak, phantom citation, two abstention failures). Gating it
-        # against the same baseline must produce a clean BLOCK: exit code
+        # data/golden_buggy + the BuggyQAHub saboteur demonstrate the four
+        # injected failure classes (contamination, phantom citation, two
+        # abstention failures). Gating them must produce a clean BLOCK: exit code
         # exactly 1 with a printed verdict. Any other outcome (a pass, a
         # crash, a malformed-data error) fails the build.
         run: |
           set +e
-          qaeval gate --data data/golden_buggy --baseline ci-baseline.json > teeth.log 2>&1
+          qaeval gate --data data/golden_buggy --adapter qaeval.buggy_hub:make_adapter --baseline ci-baseline.json > teeth.log 2>&1
           code=$?
           set -e
           cat teeth.log

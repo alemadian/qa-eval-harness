@@ -37,6 +37,7 @@ Golden case layout (one JSON object per line in a .jsonl file)
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional
@@ -135,6 +136,11 @@ class CaseView:
     SUT structurally cannot read the gold answer, the gold source ids, or the
     expected behavior. Grounding has to come from retrieval because there is
     nothing else to copy from.
+
+    `id` is an OPAQUE, stable token, not the golden case id. Readable ids
+    like 'abstain-0006' name the expected behavior, which makes them a side
+    channel; the SUT gets a hash for logging and caching, and the evaluator
+    keeps the readable id for its reports.
     """
     id: str
     question: str
@@ -174,7 +180,8 @@ class GoldenCase:
 
     def view(self) -> CaseView:
         """The label-free projection handed to the system under test."""
-        return CaseView(id=self.id, question=self.question,
+        opaque = "case-" + hashlib.sha256(self.id.encode()).hexdigest()[:12]
+        return CaseView(id=opaque, question=self.question,
                         sources=tuple(self.sources))
 
     @property

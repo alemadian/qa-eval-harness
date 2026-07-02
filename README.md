@@ -22,7 +22,7 @@ the only dev dependency).
 - **Trust rule:** answer only from retrieved context, cite the exact snippet, abstain when nothing grounds the answer, and never spend a model call on empty context.
 - **Eval layer:** deterministic trust checks, retrieval metrics, a calibrated model-as-judge, trajectory scoring, drift alarms, and a layered CI gate.
 - **Headline metric:** faithfulness_rate, the share of answers where every claim is entailed by the cited source, read next to abstention_recall and over_refusal_rate so neither failure direction can hide.
-- **SUT boundary:** adapters receive a `CaseView` (question + frozen fixture only), so the system under test structurally cannot see the gold answer, the gold sources, or the expected behavior.
+- **SUT boundary:** adapters receive a `CaseView` (an opaque id, the question, the frozen fixture), so the system under test structurally cannot see the gold answer, the gold sources, the expected behavior, or even a label-bearing case name.
 - **Honesty boundary:** the bundled hub and judge are deliberate, documented stand-ins, and the scoreboard says so out loud: the hub's answer_correctness is 0.250, it fails every multi-step case, and calibration refuses to trust the bundled judge on the axis where it is weak.
 
 ## What it looks like
@@ -55,15 +55,16 @@ crisp gold answer, and multi_step_task_success is 0.000 because stitching one
 snippet is not reasoning across two. The harness reports the weakness instead
 of hiding it, which is the entire point.
 
-The demo of the harness doing its job is `data/golden_buggy/`: four cases where
-the bundled hub misbehaves on purpose (it leaks the gold answer into the
-prompt, cites a snippet it never retrieved, and answers two questions it
-should have refused). The gate catches every one, names the check that fired,
-and exits non-zero:
+The demo of the harness doing its job is `data/golden_buggy/` plus
+`qaeval/buggy_hub.py`, a deliberately flawed wrapper kept out of the reference
+path: it contaminates a prompt from a stale cache, cites a snippet it never
+retrieved, and answers a question it should have refused (the fourth case
+catches the clean hub itself lexically over-matching a time-sensitive trap).
+The gate catches every one, names the check that fired, and exits non-zero:
 
 ```text
 $ qaeval baseline --data data/golden --out baseline.json
-$ qaeval gate --data data/golden_buggy --baseline baseline.json
+$ qaeval gate --data data/golden_buggy --adapter qaeval.buggy_hub:make_adapter --baseline baseline.json
 
 Cases: 4   judge: on
   ...
@@ -102,10 +103,11 @@ doesn't, which is what calibration is for.
 ## How it works
 
 The harness never talks to the system under test directly. Everything goes
-through one `SystemAdapter`, and the adapter is handed a `CaseView`: the
-question and the frozen source fixture, nothing else. The gold answer, the
-gold source ids, and the expected behavior never cross the SUT boundary, so
-a right answer can only come from retrieval. The same adapter contract and
+through one `SystemAdapter`, and the adapter is handed a `CaseView`: an
+opaque id, the question, and the frozen source fixture, nothing else. The
+gold answer, the gold source ids, the expected behavior, and even the
+readable case id (names like `abstain-0006` are labels too) never cross the
+SUT boundary, so a right answer can only come from retrieval. The same adapter contract and
 the same scoring run whether the system behind it is the bundled fake or your
 production hub; swap in your real system and the gate measures the upgrade on
 identical terms.
@@ -123,10 +125,11 @@ supported by the passage it pointed at, and when it can't know, does it say
 so? This repo answers that with numbers on every dimension that matters, gated
 before merge, logged over time.
 
-The discipline underneath is fail-closed grounding: the prompt may contain
-only the question and the retrieved passages, every citation must resolve to
+The discipline underneath is fail-closed grounding: the prompt must carry the
+retrieved passages and must never carry the gold answer (the one string the
+evaluator knows would fake competence), every citation must resolve to
 something actually retrieved, and an empty context means abstain without
-spending a model call. The deterministic layer proves those properties
+spending a model call. The deterministic layer checks those properties
 mechanically on every commit. The judge layer scores what mechanics can't
 (faithfulness, correctness, whether each citation supports its specific
 claim), and the judge is trusted only while it agrees with hand labels. The
@@ -167,8 +170,10 @@ A build fails fast before any model-judge spend.
    sub-second, on every commit:
    - **grounding isolation**: the prompt the agent built contains the question
      and the retrieved snippet text (the actual passage bodies, not just their
-     ids) and never the gold answer. Proves the answer came from context, not
-     leakage.
+     ids), and the gold answer appears nowhere in it unless a retrieved
+     snippet legitimately carries it. A leak detector for the known oracle
+     string, not a whole-prompt whitelist, and the docstring says exactly
+     that.
    - **citation resolvability**: every citation resolves to a snippet that was
      actually retrieved. A citation to a non-retrieved source is a hard fail.
    - **citation coverage**: no load-bearing answer sentence is left uncited.
@@ -288,6 +293,7 @@ qaeval/
   schema.py        dataclasses + strict loaders for cases and SUT output
   dataset.py       JSONL loading, validation, slicing
   adapter.py       SystemAdapter interface + the bundled reference hub
+  buggy_hub.py     the demo saboteur; used only to prove the gate blocks
   deterministic.py layer 1 trust checks (no model)
   retrieval.py     layer 2 recall@k / MRR / nDCG
   judges/
@@ -312,8 +318,8 @@ examples/          real-adapter + real-judge skeletons, CI wiring for your repo
 ## What this is not
 
 - Not a QA system. It's the harness that scores one. The bundled hub exists so
-  everything runs out of the box, and so the buggy split has something real to
-  catch.
+  everything runs out of the box; the deliberately broken behaviors live in a
+  separate demo adapter, never in the reference path.
 - Not a benchmark. The golden set here is a working demo of the format and the
   failure taxonomy, not a claim about any model's ability. Your golden set is
   the one that matters, and the loader holds it to the same strict rules.
