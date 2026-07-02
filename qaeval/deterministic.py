@@ -8,7 +8,10 @@ reason. There is zero nondeterminism here: same input, same verdict, always.
 Checks implemented
 ------------------
 - grounding_isolation : the prompt handed to the model contains the question
-  and the retrieved snippets and NOT the gold answer (proves no leakage).
+  and the retrieved snippet text, and does NOT contain the gold answer unless
+  a retrieved snippet legitimately carries it. This is a leakage detector for
+  the one string the evaluator knows is the oracle; it does not (and cannot,
+  for arbitrary prompt formats) prove the prompt contains nothing else.
 - citation_resolvability : every emitted citation resolves to a snippet id
   that was actually retrieved. A citation to a non-retrieved source is a hard
   fail (invented pointer).
@@ -110,7 +113,8 @@ def check_grounding_isolation(case: GoldenCase, out: SUTOutput) -> CheckResult:
             return CheckResult(
                 name, False, "gold answer leaked into the prompt (not from any snippet)"
             )
-    return CheckResult(name, True, "prompt = question + retrieved context only")
+    return CheckResult(name, True,
+                       "question + snippet text present; gold answer not leaked")
 
 
 def _answer_is_in_context(case: GoldenCase, out: SUTOutput) -> bool:

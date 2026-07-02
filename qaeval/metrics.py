@@ -57,6 +57,10 @@ class Scoreboard:
     slices: dict[str, dict]
     per_case: list[dict]
     judge_used: bool
+    # the judge is a pinned dependency; its identity travels with every
+    # scoreboard so a baseline diff shows when the judge itself changed
+    judge_model_id: Optional[str] = None
+    judge_prompt_fingerprint: Optional[str] = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -176,10 +180,19 @@ def aggregate(results: list[CaseResult]) -> Scoreboard:
             ]
         per_case.append(entry)
 
+    judge_model_id = judge_fp = None
+    for r in results:
+        if r.verdict is not None:
+            judge_model_id = r.verdict.judge_model_id
+            judge_fp = r.verdict.prompt_fingerprint
+            break
+
     return Scoreboard(
         n_cases=len(results),
         headline=headline,
         slices=slices,
         per_case=per_case,
         judge_used=judge_used,
+        judge_model_id=judge_model_id,
+        judge_prompt_fingerprint=judge_fp,
     )

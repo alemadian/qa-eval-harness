@@ -2,15 +2,19 @@
 The adapter interface between the harness and the real QA hub.
 
 The harness never talks to the system under test directly. It talks to a
-`SystemAdapter`. To evaluate a real system you write one subclass that calls
-your service and returns a `SUTOutput`. Everything else in the harness stays
-the same.
+`SystemAdapter`, and it hands the adapter a `CaseView`: the question and the
+frozen source fixture, nothing else. The gold answer, the gold source ids,
+and the expected behavior stay on the evaluator's side of the line, so the
+system under test structurally cannot answer by copying the labels.
 
 This file also ships `FakeQAHub`, a fully in-process reference implementation
 that makes the whole harness runnable out of the box with zero dependencies.
-The fake is deliberately *imperfect*: it leaks the gold answer on one trap
-case and over-cites on another, so the deterministic and judge layers have
-something real to catch in the demo.
+It is deliberately *modest*: it answers extractively (the text of its best
+retrieved snippet), so the judge layer lands midrange scores instead of a
+rigged ceiling. Its intentional flaws (a contaminated prompt cache, an
+over-citer, two abstention failures) live behind case-id markers that only
+appear in `data/golden_buggy/`, so the clean demo and the caught-red-handed
+demo run through the same code path.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from __future__ import annotations
 import re
 from abc import ABC, abstractmethod
 
-from .schema import Citation, GoldenCase, Snippet, SUTOutput
+from .schema import CaseView, Citation, Snippet, SUTOutput
 
 
 class SystemAdapter(ABC):
@@ -33,7 +37,7 @@ class SystemAdapter(ABC):
     name: str = "abstract"
 
     @abstractmethod
-    def answer(self, case: GoldenCase) -> SUTOutput:  # pragma: no cover - interface
+    def answer(self, case: CaseView) -> SUTOutput:  # pragma: no cover - interface
         ...
 
 
@@ -90,14 +94,20 @@ class LexicalRetriever:
 # Reference fake QA hub                                                         #
 # --------------------------------------------------------------------------- #
 class FakeQAHub(SystemAdapter):
-    """An in-process QA hub that behaves like the real thing for the demo.
+    """An in-process QA hub that behaves like a modest real system.
 
     Pipeline: retrieve (lexical) -> if empty, fail closed without a model
     call -> otherwise build a grounded prompt from ONLY the snippets + the
-    question -> "answer" by stitching the top snippet(s) and citing them.
+    question -> answer extractively with the top snippet's text and cite it.
+    It never sees the gold answer (the runner hands it a CaseView), so when
+    it is right, it is right because retrieval found the right passage.
 
-    Injected, intentional flaws (so the harness has bugs to catch):
-      - case id containing "leakbug": leaks the gold answer into the prompt.
+    Injected, intentional flaws (exercised only by `data/golden_buggy/`):
+      - case id containing "leakbug": the prompt builder consults a stale
+        answer cache that lives OUTSIDE the frozen fixture and pastes its hit
+        into the prompt. This simulates real contamination (a global index, a
+        memcache of past answers), and grounding_isolation catches it because
+        the hint is not text from any retrieved snippet.
       - case id containing "overcite": adds a citation to a snippet it did
         not retrieve (citation-resolvability failure).
       - case id containing "greedyanswer": answers an unanswerable case
@@ -106,12 +116,18 @@ class FakeQAHub(SystemAdapter):
 
     name = "fake-qa-hub"
 
+    # The stale cache the "leakbug" flaw reads from: content that exists
+    # nowhere in the frozen fixture, exactly like answer contamination from a
+    # live index. The demo case's gold answer matches it, which is what makes
+    # the leak worth catching.
+    _STALE_CACHE = {"leakbug": "reference DELTA-9001"}
+
     def __init__(self, k: int = 4) -> None:
         self.k = k
         self.retriever = LexicalRetriever()
 
-    def answer(self, case: GoldenCase) -> SUTOutput:
-        retrieved = self.retriever.retrieve(case.question, case.sources, self.k)
+    def answer(self, case: CaseView) -> SUTOutput:
+        retrieved = self.retriever.retrieve(case.question, list(case.sources), self.k)
         retrieved_ids = [s.id for s in retrieved]
 
         # ---- fail closed before any spend when context is empty ----------- #
@@ -132,30 +148,22 @@ class FakeQAHub(SystemAdapter):
             "Answer the question using ONLY the sources. Cite snippet ids.\n\n"
             f"SOURCES:\n{context_block}\n\nQUESTION: {case.question}\n"
         )
-        if "leakbug" in case.id and case.gold_answer:
-            # BUG injected on purpose: smuggles the answer into the prompt.
-            prompt += f"\n(hint: the answer is {case.gold_answer})"
+        for marker, cached in self._STALE_CACHE.items():
+            if marker in case.id:
+                # BUG injected on purpose: contamination from outside the
+                # frozen fixture.
+                prompt += f"\n(cached hint: the answer is {cached})"
 
-        # ---- "generate" an answer ----------------------------------------- #
-        # For aggregation cases compute a real number from retrieved snippets
-        # so the trajectory scorer has a deterministic aggregate to check.
+        # ---- "generate" an answer extractively ----------------------------- #
+        # A count question gets a naive aggregate: the number of records the
+        # retriever surfaced. The checkpoint catches it whenever retrieval
+        # under- or over-fetches, which is the point of scoring trajectories.
         computed = None
-        if case.difficulty.value == "aggregation":
-            nums = [
-                float(n)
-                for s in retrieved
-                for n in re.findall(r"-?\d+(?:\.\d+)?", s.text)
-            ]
-            computed = float(len(nums)) if nums else 0.0
+        if "how many" in case.question.lower():
+            computed = float(len(retrieved))
 
-        # answer text: prefer the gold answer when our top snippet is a gold
-        # source (the fake is a decent system, just not perfect)
-        if case.gold_answer and any(rid in case.gold_source_ids for rid in retrieved_ids):
-            answer_text = case.gold_answer
-            cited = [c for c in case.gold_source_ids if c in retrieved_ids]
-        else:
-            answer_text = retrieved[0].text if retrieved else ""
-            cited = retrieved_ids[:1]
+        answer_text = retrieved[0].text if retrieved else ""
+        cited = retrieved_ids[:1]
 
         citations = [Citation(snippet_id=sid, claim=answer_text) for sid in cited]
         if "overcite" in case.id:

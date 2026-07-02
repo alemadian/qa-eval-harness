@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 
-from qaeval import Citation, GoldenCase, SUTOutput, SystemAdapter
+from qaeval import CaseView, Citation, SUTOutput, SystemAdapter
 from qaeval.judges.client import JudgeClient, JudgeConfig
 
 
@@ -25,9 +25,10 @@ from qaeval.judges.client import JudgeClient, JudgeConfig
 class RealHubAdapter(SystemAdapter):
     name = "prod-qa-hub"
 
-    def answer(self, case: GoldenCase) -> SUTOutput:
-        # Call YOUR hub here. It MUST retrieve over case.sources only (the
-        # frozen fixture) so the run is reproducible.
+    def answer(self, case: CaseView) -> SUTOutput:
+        # Call YOUR hub here. The CaseView carries only the question and the
+        # frozen fixture (never the gold labels), and your hub MUST retrieve
+        # over case.sources only, so the run is reproducible.
         #
         #   result = my_hub.answer(case.question, corpus=case.sources)
         #

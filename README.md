@@ -22,7 +22,8 @@ the only dev dependency).
 - **Trust rule:** answer only from retrieved context, cite the exact snippet, abstain when nothing grounds the answer, and never spend a model call on empty context.
 - **Eval layer:** deterministic trust checks, retrieval metrics, a calibrated model-as-judge, trajectory scoring, drift alarms, and a layered CI gate.
 - **Headline metric:** faithfulness_rate, the share of answers where every claim is entailed by the cited source, read next to abstention_recall and over_refusal_rate so neither failure direction can hide.
-- **Honesty boundary:** the bundled hub and judge are deliberate, documented stand-ins; the demo exists to show the harness catching real classes of failure, not to post a rigged 1.0.
+- **SUT boundary:** adapters receive a `CaseView` (question + frozen fixture only), so the system under test structurally cannot see the gold answer, the gold sources, or the expected behavior.
+- **Honesty boundary:** the bundled hub and judge are deliberate, documented stand-ins, and the scoreboard says so out loud: the hub's answer_correctness is 0.250, it fails every multi-step case, and calibration refuses to trust the bundled judge on the axis where it is weak.
 
 ## What it looks like
 
@@ -34,16 +35,25 @@ $ qaeval run --data data/golden
 Cases: 10   judge: on
 
   deterministic_pass_rate     1.000
-  faithfulness_rate           0.625
-  answer_correctness          1.000
-  citation_precision          0.750
+  faithfulness_rate           1.000
+  answer_correctness          0.250
+  citation_precision          1.000
   citation_coverage           1.000
   abstention_recall           1.000
   over_refusal_rate           0.000
   retrieval_recall_at_k       1.000
   rerank_mrr                  1.000
-  multi_step_task_success     1.000
+  multi_step_task_success     0.000
 ```
+
+Read that scoreboard the way a reviewer would. The bundled hub answers by
+quoting its best retrieved snippet verbatim, so faithfulness is 1.000 by
+construction (a verbatim quote is always entailed by its source) and it never
+hallucinates a citation. The same scoreboard then shows what quoting can't do:
+answer_correctness lands at 0.250 because a verbatim passage is rarely the
+crisp gold answer, and multi_step_task_success is 0.000 because stitching one
+snippet is not reasoning across two. The harness reports the weakness instead
+of hiding it, which is the entire point.
 
 The demo of the harness doing its job is `data/golden_buggy/`: four cases where
 the bundled hub misbehaves on purpose (it leaks the gold answer into the
@@ -59,8 +69,7 @@ Cases: 4   judge: on
   ...
 GATE: BLOCK
   [x] Tier 1 FAILED: deterministic checks not 100% green (0.000). Offending cases: ['leakbug-0201', 'overcite-0202', 'greedyanswer-0203', 'trap-timesensitive-0204']
-  [x] Tier 2 FAILED: faithfulness_rate dropped -0.125 (baseline 0.625 -> 0.500, tolerance 0.010).
-  [x] Tier 2 FAILED: citation_precision dropped -0.750 (baseline 0.750 -> 0.000, tolerance 0.010).
+  [x] Tier 2 FAILED: citation_precision dropped -0.500 (baseline 1.000 -> 0.500, tolerance 0.010).
   [x] Tier 2 FAILED: abstention_recall dropped -1.000 (baseline 1.000 -> 0.000, tolerance 0.000).
   [x] Tier 2 FAILED: new golden case(s) do not pass: ['leakbug-0201', 'overcite-0202', 'greedyanswer-0203', 'trap-timesensitive-0204']
 
@@ -68,25 +77,38 @@ $ echo $?
 1
 ```
 
-And the judge itself has to earn trust before its scores mean anything:
+And the judge itself has to earn trust before its scores mean anything. The
+bundled mechanical judge doesn't, and the calibration layer says so:
 
 ```text
 $ qaeval calibrate --data data/golden --labels data/calibration/human_labels.jsonl
 
-judge-vs-human calibration  (n=12)
-  overall exact agreement: 0.833 (min required 0.700) -> TRUSTED
-  faithfulness           exact=0.600 within1=1.000 mae=0.400 (n=5)
-  answer_correctness     exact=1.000 within1=1.000 mae=0.000 (n=5)
-  citation_correctness   exact=1.000 within1=1.000 mae=0.000 (n=2)
+judge-vs-human calibration  (n=16)
+  overall exact agreement: 0.750 (min required 0.700, applied per axis) -> RETUNE JUDGE
+  faithfulness           exact=1.000 within1=1.000 mae=0.000 (n=4) [ok]
+  answer_correctness     exact=0.500 within1=0.875 mae=0.625 (n=8) [BELOW BAR]
+  citation_correctness   exact=1.000 within1=1.000 mae=0.000 (n=4) [ok]
+
+$ echo $?
+2
 ```
+
+The overall number clears the bar; the answer_correctness axis does not
+(token overlap under-credits verbose-but-right answers), so the verdict is
+RETUNE JUDGE and the exit code is non-zero. A calibration gate that only
+looked at the overall average would have trusted this judge. This one
+doesn't, which is what calibration is for.
 
 ## How it works
 
 The harness never talks to the system under test directly. Everything goes
-through one `SystemAdapter`, driven over a frozen per-case fixture, and the
-same adapter contract and the same scoring run whether the system behind it is
-the bundled fake or your production hub. Swap in your real system and the gate
-measures the upgrade on identical terms.
+through one `SystemAdapter`, and the adapter is handed a `CaseView`: the
+question and the frozen source fixture, nothing else. The gold answer, the
+gold source ids, and the expected behavior never cross the SUT boundary, so
+a right answer can only come from retrieval. The same adapter contract and
+the same scoring run whether the system behind it is the bundled fake or your
+production hub; swap in your real system and the gate measures the upgrade on
+identical terms.
 
 ![qaeval architecture: the system under test behind one adapter, scored by three layers cheapest-first, feeding the CI gate and the drift monitor](assets/architecture.png)
 
@@ -179,14 +201,15 @@ quiet to stay safe is also a failure.
 ## Wiring up your real system
 
 Write one adapter that calls your service over the frozen per-case fixture
-and returns a `SUTOutput`:
+and returns a `SUTOutput`. The `case` your adapter sees carries only the id,
+the question, and the sources:
 
 ```python
-from qaeval import SystemAdapter, SUTOutput, GoldenCase, Citation
+from qaeval import SystemAdapter, SUTOutput, CaseView, Citation
 
 class MyHubAdapter(SystemAdapter):
     name = "prod-qa-hub"
-    def answer(self, case: GoldenCase) -> SUTOutput:
+    def answer(self, case: CaseView) -> SUTOutput:
         result = my_hub.answer(case.question, corpus=case.sources)  # your call
         return SUTOutput(
             answer=result.text,
@@ -246,9 +269,12 @@ gating the buggy split and failing the build if that ever passes.
   check or adapter error blocks the merge, full stop.
 - **Tier 2 (delta vs baseline):** judge metrics are gated on movement against
   the last green baseline, not an absolute floor. A change may not drop
-  faithfulness, citation precision, or abstention recall beyond a small
-  tolerance (zero tolerance for abstention recall); no single
-  previously-passing case may regress; and any new case must pass.
+  faithfulness, citation precision, abstention recall, or multi-step task
+  success beyond a small tolerance (zero tolerance for abstention recall and
+  task success), and over_refusal_rate may not rise, so a system can't buy
+  safe-looking metrics by refusing answerable questions. No single
+  previously-passing case may regress (a case that starts wrongly abstaining
+  or missing its trajectory counts as regressed), and any new case must pass.
 
 Updating the baseline is a deliberate act (`qaeval baseline --data
 data/golden --out ci-baseline.json`) that shows up as a reviewable diff, never
@@ -301,11 +327,17 @@ examples/          real-adapter + real-judge skeletons, CI wiring for your repo
 
 ## Honest design notes
 
-- The bundled judge is **mechanical** (token overlap against the cited span),
-  which is why headline faithfulness on the demo lands at 0.625 instead of a
-  rigged 1.0. The pipeline measures something real, and the calibration
-  command exists to tell you when a judge (mechanical or model) should no
-  longer be trusted. A production judge swaps in behind `JudgeClient`.
+- The bundled hub **answers by quoting**, and the scoreboard is read
+  accordingly. Its faithfulness_rate of 1.000 is a property of extraction
+  (verbatim quotes are entailed by definition), not a capability claim; the
+  honest tells are answer_correctness 0.250 and multi_step_task_success
+  0.000, printed right next to it. A system that paraphrases or reasons will
+  move all three, and the harness will show exactly which way.
+- The bundled judge is **mechanical** (token overlap against the cited span)
+  and the calibration layer correctly refuses to trust it: answer_correctness
+  agreement with hand labels is 0.500, below the 0.700 bar, so `calibrate`
+  exits non-zero with RETUNE JUDGE. A production judge swaps in behind
+  `JudgeClient` and has to pass the same bar before its verdicts count.
 - The bundled retriever is lexical with a relevance floor. The floor is what
   makes fail-closed reachable: an out-of-corpus question retrieves nothing,
   and the hub must abstain without a model call. An embedding retriever drops
@@ -313,8 +345,9 @@ examples/          real-adapter + real-judge skeletons, CI wiring for your repo
 - faithfulness_rate counts only fully-faithful answers rather than averaging
   partial credit, because a partially-faithful answer still contains an
   unsupported claim.
-- abstention_recall and over_refusal_rate are reported as a pair, so a system
-  that goes quiet to protect its faithfulness number is visible immediately.
+- abstention_recall and over_refusal_rate are reported as a pair AND both are
+  gated (recall can't drop, refusal can't rise), so a system that goes quiet
+  to protect its faithfulness number is caught, not rewarded.
 - An adapter crash is scored as a failed case (Tier 1 block), never a harness
   crash, so one bad deploy can't take the scoreboard down with it.
 
@@ -324,10 +357,10 @@ examples/          real-adapter + real-judge skeletons, CI wiring for your repo
   sized to demonstrate the format, the slicing, and every check with output
   you can read in one screen. It is not a statistically meaningful sample;
   point the harness at your own few hundred cases for that.
-- The judge-calibration demo runs on 12 hand labels, enough to exercise the
-  agreement math end to end, not enough to certify a judge. The mechanical
-  judge's 0.600 exact agreement on faithfulness is the honest tell that it's
-  a stand-in.
+- The judge-calibration demo runs on 16 hand labels, enough to exercise the
+  agreement math end to end (and to catch the bundled judge, which it does),
+  not enough to certify a real judge. Certifying one takes a labeled set
+  sized to your risk tolerance, and the per-axis bar applies either way.
 - Claim splitting (`split_claims`) is a sentence-level heuristic. A compound
   sentence that bundles a supported clause with an unsupported one is judged
   as a unit; decomposing into atomic claims before scoring is the obvious next

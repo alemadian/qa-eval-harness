@@ -48,7 +48,8 @@ def test_gate_blocks_on_metric_drop():
 
 
 def test_gate_blocks_on_single_case_regression():
-    sb = _run(GOLDEN)
+    # judge-free so every case starts green; the corruption is the regression
+    sb = _run(GOLDEN, judge=False)
     baseline = sb.to_dict()
     # mark one baseline case as previously passing while it now... still passes,
     # so force a regression by corrupting the current entry instead:

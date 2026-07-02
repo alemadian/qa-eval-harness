@@ -43,7 +43,14 @@ class CalibrationReport:
     n_labels: int
 
     def passes(self, min_exact: float) -> bool:
-        return self.overall_exact >= min_exact
+        """Trust requires the overall number AND every measured axis to clear
+        the bar. Overall-only is gameable: a judge that scores every axis 2
+        looks excellent against a mostly-positive label set while being
+        useless on the axis that actually disagrees."""
+        if self.n_labels == 0 or self.overall_exact < min_exact:
+            return False
+        return all(a.exact_agreement >= min_exact
+                   for a in self.per_axis.values() if a.n > 0)
 
 
 def load_human_labels(path: str | Path) -> dict[tuple[str, str], int]:

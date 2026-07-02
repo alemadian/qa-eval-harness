@@ -77,7 +77,9 @@ def run_case(
     recall_k: int = 4,
 ) -> CaseResult:
     try:
-        out = adapter.answer(case)
+        # the adapter gets the label-free view; gold answer, gold source ids
+        # and expected behavior never cross the SUT boundary
+        out = adapter.answer(case.view())
     except Exception as exc:  # an adapter crash is a case failure, not a harness crash
         empty = SUTOutput(answer=None, citations=[], retrieved_ids=[],
                           abstained=True, model_was_called=False)

@@ -160,11 +160,12 @@ def cmd_calibrate(args) -> int:
     rep = calibrate(cases_by_id, outputs_by_id, labels, judge, min_exact=args.min_exact)
     print(f"judge-vs-human calibration  (n={rep.n_labels})")
     print(f"  overall exact agreement: {rep.overall_exact:.3f} "
-          f"(min required {args.min_exact:.3f}) -> "
+          f"(min required {args.min_exact:.3f}, applied per axis) -> "
           f"{'TRUSTED' if rep.passes(args.min_exact) else 'RETUNE JUDGE'}")
     for axis, a in rep.per_axis.items():
+        mark = "ok" if a.exact_agreement >= args.min_exact else "BELOW BAR"
         print(f"  {axis:<22} exact={a.exact_agreement:.3f} "
-              f"within1={a.within_one:.3f} mae={a.mean_abs_error:.3f} (n={a.n})")
+              f"within1={a.within_one:.3f} mae={a.mean_abs_error:.3f} (n={a.n}) [{mark}]")
     return 0 if rep.passes(args.min_exact) else 2
 
 

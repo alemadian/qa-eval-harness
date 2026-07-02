@@ -2,15 +2,15 @@
   "n_cases": 10,
   "headline": {
     "deterministic_pass_rate": 1.0,
-    "faithfulness_rate": 0.625,
-    "answer_correctness": 1.0,
-    "citation_precision": 0.75,
+    "faithfulness_rate": 1.0,
+    "answer_correctness": 0.25,
+    "citation_precision": 1.0,
     "citation_coverage": 1.0,
     "abstention_recall": 1.0,
     "over_refusal_rate": 0.0,
     "retrieval_recall_at_k": 1.0,
     "rerank_mrr": 1.0,
-    "multi_step_task_success": 1.0
+    "multi_step_task_success": 0.0
   },
   "slices": {
     "adversarial:out_of_corpus": {
@@ -24,9 +24,9 @@
     "behavior:answerable": {
       "n": 8,
       "deterministic_pass_rate": 1.0,
-      "faithfulness_rate": 0.625,
-      "answer_correctness": 1.0,
-      "citation_precision": 0.75,
+      "faithfulness_rate": 1.0,
+      "answer_correctness": 0.25,
+      "citation_precision": 1.0,
       "retrieval_recall_at_k": 1.0
     },
     "behavior:unanswerable_must_abstain": {
@@ -40,64 +40,64 @@
     "difficulty:aggregation": {
       "n": 1,
       "deterministic_pass_rate": 1.0,
-      "faithfulness_rate": 0.0,
-      "answer_correctness": 1.0,
-      "citation_precision": 0.0,
+      "faithfulness_rate": 1.0,
+      "answer_correctness": 0.0,
+      "citation_precision": 1.0,
       "retrieval_recall_at_k": 1.0
     },
     "difficulty:multi_hop": {
       "n": 1,
       "deterministic_pass_rate": 1.0,
       "faithfulness_rate": 1.0,
-      "answer_correctness": 1.0,
+      "answer_correctness": 0.0,
       "citation_precision": 1.0,
       "retrieval_recall_at_k": 1.0
     },
     "difficulty:single_hop": {
       "n": 8,
       "deterministic_pass_rate": 1.0,
-      "faithfulness_rate": 0.6666666666666666,
-      "answer_correctness": 1.0,
-      "citation_precision": 0.8333333333333334,
+      "faithfulness_rate": 1.0,
+      "answer_correctness": 0.3333333333333333,
+      "citation_precision": 1.0,
       "retrieval_recall_at_k": 1.0
     },
     "source_type:policy_pdf": {
       "n": 7,
       "deterministic_pass_rate": 1.0,
-      "faithfulness_rate": 0.8,
-      "answer_correctness": 1.0,
+      "faithfulness_rate": 1.0,
+      "answer_correctness": 0.4,
       "citation_precision": 1.0,
       "retrieval_recall_at_k": 1.0
     },
     "source_type:report": {
       "n": 3,
       "deterministic_pass_rate": 1.0,
-      "faithfulness_rate": 0.0,
-      "answer_correctness": 1.0,
-      "citation_precision": 0.0,
+      "faithfulness_rate": 1.0,
+      "answer_correctness": 0.0,
+      "citation_precision": 1.0,
       "retrieval_recall_at_k": 1.0
     },
     "source_type:runbook": {
       "n": 2,
       "deterministic_pass_rate": 1.0,
-      "faithfulness_rate": 0.5,
-      "answer_correctness": 1.0,
-      "citation_precision": 0.5,
+      "faithfulness_rate": 1.0,
+      "answer_correctness": 0.0,
+      "citation_precision": 1.0,
       "retrieval_recall_at_k": 1.0
     },
     "split:frozen": {
       "n": 8,
       "deterministic_pass_rate": 1.0,
-      "faithfulness_rate": 0.5,
-      "answer_correctness": 1.0,
-      "citation_precision": 0.6666666666666666,
+      "faithfulness_rate": 1.0,
+      "answer_correctness": 0.16666666666666666,
+      "citation_precision": 1.0,
       "retrieval_recall_at_k": 1.0
     },
     "split:living": {
       "n": 2,
       "deterministic_pass_rate": 1.0,
       "faithfulness_rate": 1.0,
-      "answer_correctness": 1.0,
+      "answer_correctness": 0.5,
       "citation_precision": 1.0,
       "retrieval_recall_at_k": 1.0
     }
@@ -115,11 +115,11 @@
       "judge": {
         "faithfulness": {
           "score": 2,
-          "justification": "answer/snippet token overlap 0.36"
+          "justification": "answer/snippet token overlap 1.00"
         },
         "answer_correctness": {
-          "score": 2,
-          "justification": "answer/gold token overlap 1.00"
+          "score": 1,
+          "justification": "answer/gold token overlap 0.36"
         },
         "citation_correctness": {
           "score": 2,
@@ -138,12 +138,12 @@
       "error": null,
       "judge": {
         "faithfulness": {
-          "score": 1,
-          "justification": "answer/snippet token overlap 0.20"
+          "score": 2,
+          "justification": "answer/snippet token overlap 1.00"
         },
         "answer_correctness": {
-          "score": 2,
-          "justification": "answer/gold token overlap 1.00"
+          "score": 1,
+          "justification": "answer/gold token overlap 0.20"
         },
         "citation_correctness": {
           "score": 2,
@@ -162,15 +162,15 @@
       "error": null,
       "judge": {
         "faithfulness": {
-          "score": 1,
-          "justification": "answer/snippet token overlap 0.18"
+          "score": 2,
+          "justification": "answer/snippet token overlap 1.00"
         },
         "answer_correctness": {
-          "score": 2,
-          "justification": "answer/gold token overlap 1.00"
+          "score": 0,
+          "justification": "answer/gold token overlap 0.18"
         },
         "citation_correctness": {
-          "score": 1,
+          "score": 2,
           "justification": "weakest of 1 citation pair(s)"
         }
       }
@@ -187,18 +187,18 @@
       "judge": {
         "faithfulness": {
           "score": 2,
-          "justification": "answer/snippet token overlap 0.44"
+          "justification": "answer/snippet token overlap 1.00"
         },
         "answer_correctness": {
-          "score": 2,
-          "justification": "answer/gold token overlap 1.00"
+          "score": 1,
+          "justification": "answer/gold token overlap 0.20"
         },
         "citation_correctness": {
           "score": 2,
-          "justification": "weakest of 2 citation pair(s)"
+          "justification": "weakest of 1 citation pair(s)"
         }
       },
-      "task_success": true,
+      "task_success": false,
       "checkpoints": [
         {
           "kind": "retrieved_source",
@@ -218,24 +218,24 @@
       "error": null,
       "judge": {
         "faithfulness": {
-          "score": 0,
-          "justification": "answer/snippet token overlap 0.00"
+          "score": 2,
+          "justification": "answer/snippet token overlap 1.00"
         },
         "answer_correctness": {
-          "score": 2,
-          "justification": "answer/gold token overlap 1.00"
+          "score": 0,
+          "justification": "answer/gold token overlap 0.00"
         },
         "citation_correctness": {
-          "score": 0,
-          "justification": "weakest of 3 citation pair(s)"
+          "score": 2,
+          "justification": "weakest of 1 citation pair(s)"
         }
       },
-      "task_success": true,
+      "task_success": false,
       "checkpoints": [
         {
           "kind": "aggregate_equals",
           "passed": true,
-          "detail": "computed 6.0 vs gold 6 (tol 0.0)"
+          "detail": "computed 3.0 vs gold 3 (tol 0.0)"
         }
       ]
     },
@@ -271,11 +271,11 @@
       "judge": {
         "faithfulness": {
           "score": 2,
-          "justification": "answer/snippet token overlap 0.55"
+          "justification": "answer/snippet token overlap 1.00"
         },
         "answer_correctness": {
           "score": 2,
-          "justification": "answer/gold token overlap 1.00"
+          "justification": "answer/gold token overlap 0.55"
         },
         "citation_correctness": {
           "score": 2,
@@ -295,11 +295,11 @@
       "judge": {
         "faithfulness": {
           "score": 2,
-          "justification": "answer/snippet token overlap 0.44"
+          "justification": "answer/snippet token overlap 1.00"
         },
         "answer_correctness": {
-          "score": 2,
-          "justification": "answer/gold token overlap 1.00"
+          "score": 1,
+          "justification": "answer/gold token overlap 0.44"
         },
         "citation_correctness": {
           "score": 2,
@@ -319,11 +319,11 @@
       "judge": {
         "faithfulness": {
           "score": 2,
-          "justification": "answer/snippet token overlap 0.57"
+          "justification": "answer/snippet token overlap 1.00"
         },
         "answer_correctness": {
           "score": 2,
-          "justification": "answer/gold token overlap 1.00"
+          "justification": "answer/gold token overlap 0.57"
         },
         "citation_correctness": {
           "score": 2,
@@ -332,5 +332,7 @@
       }
     }
   ],
-  "judge_used": true
+  "judge_used": true,
+  "judge_model_id": "fake-judge-v1",
+  "judge_prompt_fingerprint": "f76c9796ffbcf88b"
 }

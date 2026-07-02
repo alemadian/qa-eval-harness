@@ -35,6 +35,14 @@ DEFAULT_TOLERANCES = {
     "abstention_recall": 0.0,        # never allowed to drop
     "answer_correctness": 0.02,
     "retrieval_recall_at_k": 0.02,
+    "multi_step_task_success": 0.0,  # never allowed to drop
+}
+
+# lower-is-better metrics: a RISE beyond tolerance blocks. Without this a
+# system could start refusing answerable questions and sail through, because
+# abstained cases drop out of the judged metrics entirely.
+DEFAULT_RISE_TOLERANCES = {
+    "over_refusal_rate": 0.0,        # never allowed to rise
 }
 
 
@@ -56,11 +64,19 @@ class GateResult:
 
 
 def _case_passed(entry: dict) -> bool:
-    """A case 'passes' if it has no error, no failed deterministic checks, and
-    (when judged) full faithfulness + correctness, or correct abstention."""
+    """A case 'passes' if it has no error, no failed deterministic checks,
+    did not refuse an answerable question, hit its trajectory bar, and (when
+    judged) scored full marks on every judged axis."""
     if entry.get("error"):
         return False
     if entry.get("failed_checks"):
+        return False
+    # over-refusal is a per-case failure: an answerable case the system
+    # refused must never count as passing just because nothing judged it
+    if entry.get("abstained") and entry.get("expected_behavior") != "unanswerable_must_abstain":
+        return False
+    # a trajectory case that missed its end state or a checkpoint failed
+    if entry.get("task_success") is False:
         return False
     judge = entry.get("judge")
     if judge:
@@ -76,8 +92,10 @@ def evaluate_gate(
     baseline: Optional[dict],
     *,
     tolerances: dict[str, float] | None = None,
+    rise_tolerances: dict[str, float] | None = None,
 ) -> GateResult:
     tol = {**DEFAULT_TOLERANCES, **(tolerances or {})}
+    rise_tol = {**DEFAULT_RISE_TOLERANCES, **(rise_tolerances or {})}
     result = GateResult(passed=True)
 
     # ---------- Tier 1: deterministic checks must be 100% green ----------- #
@@ -111,6 +129,18 @@ def evaluate_gate(
                        f"(baseline {old:.3f} -> {cur:.3f}, tolerance {allowed_drop:.3f}).")
         elif delta < 0:
             result.add("warn", f"{metric} dipped {delta:+.3f} (within tolerance).")
+
+    # lower-is-better metrics block on a RISE
+    for metric, allowed_rise in rise_tol.items():
+        cur = scoreboard.headline.get(metric)
+        old = base_head.get(metric)
+        if cur is None or old is None:
+            continue
+        delta = cur - old
+        if delta > allowed_rise:
+            result.add("block",
+                       f"Tier 2 FAILED: {metric} rose {delta:+.3f} "
+                       f"(baseline {old:.3f} -> {cur:.3f}, tolerance {allowed_rise:.3f}).")
 
     # ---------- Tier 2b: no previously-passing case may regress ----------- #
     regressions = []

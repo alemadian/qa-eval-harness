@@ -51,11 +51,16 @@ jobs:
       - name: the gate has teeth (it blocks the buggy split)
         # data/golden_buggy holds cases where the bundled hub misbehaves on
         # purpose (leak, phantom citation, two abstention failures). Gating it
-        # against the same baseline must BLOCK; if it ever passes, the gate is
-        # broken and this step fails the build.
+        # against the same baseline must produce a clean BLOCK: exit code
+        # exactly 1 with a printed verdict. Any other outcome (a pass, a
+        # crash, a malformed-data error) fails the build.
         run: |
-          if qaeval gate --data data/golden_buggy --baseline ci-baseline.json; then
-            echo "ERROR: the gate should have blocked the buggy split" && exit 1
-          else
-            echo "OK: the gate correctly blocked the buggy split"
+          set +e
+          qaeval gate --data data/golden_buggy --baseline ci-baseline.json > teeth.log 2>&1
+          code=$?
+          set -e
+          cat teeth.log
+          if [ "$code" -ne 1 ] || ! grep -q "GATE: BLOCK" teeth.log; then
+            echo "ERROR: expected a clean gate BLOCK (exit 1), got exit $code" && exit 1
           fi
+          echo "OK: the gate correctly blocked the buggy split"

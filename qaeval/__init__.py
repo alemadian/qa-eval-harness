@@ -24,6 +24,7 @@ required to run the demo is the Python standard library.
 
 from .schema import (
     GoldenCase,
+    CaseView,
     Snippet,
     SUTOutput,
     Citation,
@@ -35,6 +36,7 @@ from .adapter import SystemAdapter
 
 __all__ = [
     "GoldenCase",
+    "CaseView",
     "Snippet",
     "SUTOutput",
     "Citation",

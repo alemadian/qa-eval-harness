@@ -140,3 +140,84 @@ def test_gate_missing_baseline_file_fails_hard(tmp_path):
     missing = str(tmp_path / "nope.json")
     with pytest.raises(SystemExit):
         main(["gate", "--data", GOLDEN, "--baseline", missing, "--no-judge"])
+
+
+# --------------------------------------------------------------------------- #
+# Regressions from the 2nd cross-model review (pre-publication hardening)      #
+# --------------------------------------------------------------------------- #
+from qaeval.dataset import load_dir
+from qaeval.adapter import FakeQAHub
+def test_adapter_receives_no_gold_labels():
+    # the SUT boundary: a CaseView must not carry the answer key
+    case = _case({
+        "id": "x", "question": "q", "sources": [{"id": "s1", "text": "t"}],
+        "gold_answer": "t", "gold_source_ids": ["s1"],
+        "expected_behavior": "answerable",
+    })
+    view = case.view()
+    for label in ("gold_answer", "gold_source_ids", "expected_behavior", "checkpoints"):
+        assert not hasattr(view, label)
+
+
+def test_gate_blocks_when_answerable_case_starts_abstaining():
+    # over-refusal is a regression even though every deterministic check
+    # stays green and the judge skips the abstained case
+    cases = load_dir(GOLDEN)
+    sb = aggregate(run_suite(FakeQAHub(), cases, judge=None))
+    baseline = sb.to_dict()
+
+    class RefusingHub(FakeQAHub):
+        def answer(self, case):
+            out = super().answer(case)
+            from qaeval.schema import SUTOutput
+            return SUTOutput(answer=None, citations=[], retrieved_ids=out.retrieved_ids,
+                             abstained=True, model_was_called=False)
+
+    sb2 = aggregate(run_suite(RefusingHub(), cases, judge=None))
+    gate = evaluate_gate(sb2, baseline)
+    assert not gate.passed
+    assert any("over_refusal_rate rose" in f.message for f in gate.findings) \
+        or any("previously-passing" in f.message for f in gate.findings)
+
+
+def test_new_case_that_wrongly_abstains_does_not_pass():
+    from qaeval.gating import _case_passed
+    entry = {"id": "n1", "expected_behavior": "answerable", "abstained": True,
+             "failed_checks": [], "error": None}
+    assert not _case_passed(entry)
+
+
+def test_failed_trajectory_case_does_not_pass():
+    from qaeval.gating import _case_passed
+    entry = {"id": "n2", "expected_behavior": "answerable", "abstained": False,
+             "failed_checks": [], "error": None, "task_success": False}
+    assert not _case_passed(entry)
+
+
+def test_unknown_split_rejected():
+    with pytest.raises(ValueError):
+        _case({
+            "id": "x", "question": "q", "sources": [{"id": "s1", "text": "t"}],
+            "gold_answer": "t", "gold_source_ids": ["s1"],
+            "expected_behavior": "answerable", "split": "frozn",
+        })
+
+
+def test_calibration_requires_every_axis_to_clear_the_bar():
+    from qaeval.judges.calibration import AxisAgreement, CalibrationReport
+    rep = CalibrationReport(
+        per_axis={
+            "answer_correctness": AxisAgreement("answer_correctness", 5, 1.0, 1.0, 0.0),
+            "faithfulness": AxisAgreement("faithfulness", 5, 0.4, 1.0, 0.6),
+        },
+        overall_exact=0.7, n_labels=10,
+    )
+    assert not rep.passes(0.7)   # overall clears, faithfulness does not
+
+
+def test_scoreboard_records_judge_identity():
+    cases = load_dir(GOLDEN)
+    sb = aggregate(run_suite(FakeQAHub(), cases, judge=FakeJudgeClient(JudgeConfig())))
+    assert sb.judge_model_id == "fake-judge-v1"
+    assert sb.judge_prompt_fingerprint
+    assert sb.to_dict()["judge_model_id"] == "fake-judge-v1"

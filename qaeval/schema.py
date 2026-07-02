@@ -73,6 +73,13 @@ class CheckpointKind(str, Enum):
     ANSWER_CONTAINS = "answer_contains"
 
 
+class Split(str, Enum):
+    # frozen never changes: it is the drift baseline
+    FROZEN = "frozen"
+    # living grows by one permanent case per real production miss
+    LIVING = "living"
+
+
 def _require(d: dict, key: str) -> Any:
     if key not in d:
         raise ValueError(f"missing required field {key!r}")
@@ -120,6 +127,21 @@ class Snippet:
 
 
 @dataclass(frozen=True)
+class CaseView:
+    """What the system under test is allowed to see: the question and the
+    frozen fixture, nothing else.
+
+    The runner hands adapters a CaseView, never the full GoldenCase, so the
+    SUT structurally cannot read the gold answer, the gold source ids, or the
+    expected behavior. Grounding has to come from retrieval because there is
+    nothing else to copy from.
+    """
+    id: str
+    question: str
+    sources: tuple[Snippet, ...]
+
+
+@dataclass(frozen=True)
 class Checkpoint:
     """An intermediate trajectory requirement for multi-step questions."""
     kind: CheckpointKind
@@ -149,6 +171,11 @@ class GoldenCase:
     adversarial: Optional[Adversarial] = None
     checkpoints: list[Checkpoint] = field(default_factory=list)
     notes: str = ""
+
+    def view(self) -> CaseView:
+        """The label-free projection handed to the system under test."""
+        return CaseView(id=self.id, question=self.question,
+                        sources=tuple(self.sources))
 
     @property
     def must_abstain(self) -> bool:
@@ -209,7 +236,9 @@ class GoldenCase:
             gold_source_ids=gold_ids,
             expected_behavior=behavior,
             difficulty=Difficulty(d.get("difficulty", "single_hop")),
-            split=str(d.get("split", "frozen")),
+            # a typo'd split would silently vanish from the drift check, so the
+            # vocabulary is closed like every other enum here
+            split=Split(d.get("split", "frozen")).value,
             adversarial=Adversarial(adv) if adv else None,
             checkpoints=[Checkpoint.from_dict(c) for c in d.get("checkpoints", [])],
             notes=str(d.get("notes", "")),
