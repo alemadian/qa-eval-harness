@@ -1,0 +1,59 @@
+# Example CI wiring for the QA-hub eval gate.
+#
+# Two jobs:
+#   - fast:  deterministic + retrieval only, runs on every push. No judge spend.
+#   - gate:  full gate (incl. model judge) on pull requests, posts the report
+#            as a PR comment and blocks the merge on a regression.
+#
+# Drop your real adapter/judge factories into the --adapter / --judge flags.
+name: qa-eval
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  fast:
+    # cheap, deterministic-only gate on every commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -e ".[dev]"
+      - name: Deterministic + retrieval (no judge)
+        run: |
+          python -m qaeval.cli run --data data/golden --no-judge \
+            --baseline baseline.json --report fast-report.md
+      - run: pytest -q
+
+  gate:
+    # full layered gate on PRs, with the model judge
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -e ".[dev]"
+      - name: Run gate (judge on; fixed seed/temp=0)
+        id: gate
+        run: |
+          set +e
+          python -m qaeval.cli gate \
+            --data data/golden \
+            --baseline baseline.json \
+            --report gate-report.md
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+      - name: Post report as PR comment
+        if: always()
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          path: gate-report.md
+      - name: Fail the build if the gate blocked
+        if: steps.gate.outputs.exit_code != '0'
+        run: exit 1
+
+  # Nightly drift job (schedule), separate workflow in practice:
+  #   python -m qaeval.cli drift --data data/golden --timeseries history.jsonl
+  # then page (Slack / PagerDuty / email) on any DriftAlert.
