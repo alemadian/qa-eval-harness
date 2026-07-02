@@ -3,8 +3,13 @@ Dataset and I/O schema for the QA-hub eval harness.
 
 Everything is a plain dataclass with strict `from_dict` constructors so the
 JSONL golden files are validated on load (a malformed case fails the build,
-it does not silently skip). Keeping the schema in one file means the golden
-dataset, the adapter contract, and the judges all agree on field names.
+it does not silently skip). Strictness includes UNKNOWN fields: a typo'd
+optional key is a load error, never a silently-dropped behavior. Keeping the
+schema in one file means the golden dataset, the adapter contract, and the
+judges all agree on field names.
+
+(The SUT side, `SUTOutput.from_dict`, stays lenient by design: adapter
+payloads may carry extra provider fields, and `raw` is the passthrough.)
 
 Golden case layout (one JSON object per line in a .jsonl file)
 --------------------------------------------------------------
@@ -74,6 +79,26 @@ def _require(d: dict, key: str) -> Any:
     return d[key]
 
 
+def _reject_unknown(d: dict, allowed: frozenset, record: str) -> None:
+    """Strict loading cuts both ways: a case with a typo'd OPTIONAL key (say
+    'adverserial') would otherwise load fine with the behavior silently
+    dropped, which is exactly the kind of quiet failure this harness exists
+    to prevent. Unknown fields are a load error, not a warning."""
+    unknown = sorted(set(d) - allowed)
+    if unknown:
+        raise ValueError(
+            f"{record}: unknown field(s) {unknown}; allowed: {sorted(allowed)}"
+        )
+
+
+_SNIPPET_KEYS = frozenset({"id", "text", "source_type"})
+_CHECKPOINT_KEYS = frozenset({"kind", "value", "tolerance"})
+_CASE_KEYS = frozenset({
+    "id", "split", "question", "sources", "gold_answer", "gold_source_ids",
+    "expected_behavior", "difficulty", "adversarial", "checkpoints", "notes",
+})
+
+
 # --------------------------------------------------------------------------- #
 # Core records                                                                  #
 # --------------------------------------------------------------------------- #
@@ -86,6 +111,7 @@ class Snippet:
 
     @staticmethod
     def from_dict(d: dict) -> "Snippet":
+        _reject_unknown(d, _SNIPPET_KEYS, f"snippet {d.get('id')!r}")
         return Snippet(
             id=str(_require(d, "id")),
             text=str(_require(d, "text")),
@@ -102,6 +128,7 @@ class Checkpoint:
 
     @staticmethod
     def from_dict(d: dict) -> "Checkpoint":
+        _reject_unknown(d, _CHECKPOINT_KEYS, "checkpoint")
         return Checkpoint(
             kind=CheckpointKind(_require(d, "kind")),
             value=_require(d, "value"),
@@ -140,6 +167,7 @@ class GoldenCase:
 
     @staticmethod
     def from_dict(d: dict) -> "GoldenCase":
+        _reject_unknown(d, _CASE_KEYS, f"case {d.get('id')!r}")
         behavior = ExpectedBehavior(_require(d, "expected_behavior"))
         gold_answer = d.get("gold_answer")
         if behavior is ExpectedBehavior.UNANSWERABLE_MUST_ABSTAIN:

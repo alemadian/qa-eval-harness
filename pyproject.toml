@@ -4,12 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qaeval"
-version = "0.1.0"
+version = "1.0.0"
 description = "Evaluation harness for a cited, multi-source question-answering hub."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = []          # standard library only
+
+[project.urls]
+Homepage = "https://alemadian.com"
+Repository = "https://github.com/alemadian/qa-eval-harness"
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]

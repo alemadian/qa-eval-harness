@@ -43,3 +43,21 @@ def test_duplicate_snippet_ids_rejected():
 def test_unknown_behavior_rejected():
     with pytest.raises(ValueError):
         GoldenCase.from_dict(_base(expected_behavior="banana"))
+
+
+def test_unknown_top_level_field_rejected():
+    # a typo'd optional key ("adverserial") must be a load error, not a
+    # silently-dropped behavior
+    with pytest.raises(ValueError, match="unknown field"):
+        GoldenCase.from_dict(_base(adverserial="trap"))
+
+
+def test_unknown_snippet_field_rejected():
+    with pytest.raises(ValueError, match="unknown field"):
+        GoldenCase.from_dict(_base(sources=[{"id": "s1", "text": "a", "url": "x"}]))
+
+
+def test_unknown_checkpoint_field_rejected():
+    with pytest.raises(ValueError, match="unknown field"):
+        GoldenCase.from_dict(_base(checkpoints=[
+            {"kind": "answer_contains", "value": "hello", "tolerence": 0.1}]))
