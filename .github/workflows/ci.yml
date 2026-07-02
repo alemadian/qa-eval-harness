@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 7 * * *"   # nightly: re-run the full eval on a schedule
+
+jobs:
+  tests:
+    # the README claims Python 3.10+; prove it at both ends of the range
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+
+      - name: regression gate vs committed baseline
+        # Gate the current code against the version-controlled green baseline.
+        # Tier 1 (any deterministic check) or Tier 2 (a judge metric dropping
+        # past tolerance, or any previously-passing case regressing) fails the
+        # build. Update the baseline deliberately with
+        # `qaeval baseline --data data/golden --out ci-baseline.json`,
+        # which is then a reviewable diff.
+        run: qaeval gate --data data/golden --baseline ci-baseline.json --report gate.md
+
+      - name: upload gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-report
+          path: gate.md
+
+      - name: the gate has teeth (it blocks the buggy split)
+        # data/golden_buggy holds cases where the bundled hub misbehaves on
+        # purpose (leak, phantom citation, two abstention failures). Gating it
+        # against the same baseline must BLOCK; if it ever passes, the gate is
+        # broken and this step fails the build.
+        run: |
+          if qaeval gate --data data/golden_buggy --baseline ci-baseline.json; then
+            echo "ERROR: the gate should have blocked the buggy split" && exit 1
+          else
+            echo "OK: the gate correctly blocked the buggy split"
+          fi

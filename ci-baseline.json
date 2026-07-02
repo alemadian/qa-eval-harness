@@ -1,0 +1,336 @@
+{
+  "n_cases": 10,
+  "headline": {
+    "deterministic_pass_rate": 1.0,
+    "faithfulness_rate": 0.625,
+    "answer_correctness": 1.0,
+    "citation_precision": 0.75,
+    "citation_coverage": 1.0,
+    "abstention_recall": 1.0,
+    "over_refusal_rate": 0.0,
+    "retrieval_recall_at_k": 1.0,
+    "rerank_mrr": 1.0,
+    "multi_step_task_success": 1.0
+  },
+  "slices": {
+    "adversarial:out_of_corpus": {
+      "n": 2,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": null,
+      "answer_correctness": null,
+      "citation_precision": null,
+      "retrieval_recall_at_k": null
+    },
+    "behavior:answerable": {
+      "n": 8,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": 0.625,
+      "answer_correctness": 1.0,
+      "citation_precision": 0.75,
+      "retrieval_recall_at_k": 1.0
+    },
+    "behavior:unanswerable_must_abstain": {
+      "n": 2,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": null,
+      "answer_correctness": null,
+      "citation_precision": null,
+      "retrieval_recall_at_k": null
+    },
+    "difficulty:aggregation": {
+      "n": 1,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": 0.0,
+      "answer_correctness": 1.0,
+      "citation_precision": 0.0,
+      "retrieval_recall_at_k": 1.0
+    },
+    "difficulty:multi_hop": {
+      "n": 1,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": 1.0,
+      "answer_correctness": 1.0,
+      "citation_precision": 1.0,
+      "retrieval_recall_at_k": 1.0
+    },
+    "difficulty:single_hop": {
+      "n": 8,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": 0.6666666666666666,
+      "answer_correctness": 1.0,
+      "citation_precision": 0.8333333333333334,
+      "retrieval_recall_at_k": 1.0
+    },
+    "source_type:policy_pdf": {
+      "n": 7,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": 0.8,
+      "answer_correctness": 1.0,
+      "citation_precision": 1.0,
+      "retrieval_recall_at_k": 1.0
+    },
+    "source_type:report": {
+      "n": 3,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": 0.0,
+      "answer_correctness": 1.0,
+      "citation_precision": 0.0,
+      "retrieval_recall_at_k": 1.0
+    },
+    "source_type:runbook": {
+      "n": 2,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": 0.5,
+      "answer_correctness": 1.0,
+      "citation_precision": 0.5,
+      "retrieval_recall_at_k": 1.0
+    },
+    "split:frozen": {
+      "n": 8,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": 0.5,
+      "answer_correctness": 1.0,
+      "citation_precision": 0.6666666666666666,
+      "retrieval_recall_at_k": 1.0
+    },
+    "split:living": {
+      "n": 2,
+      "deterministic_pass_rate": 1.0,
+      "faithfulness_rate": 1.0,
+      "answer_correctness": 1.0,
+      "citation_precision": 1.0,
+      "retrieval_recall_at_k": 1.0
+    }
+  },
+  "per_case": [
+    {
+      "id": "policy-single-0001",
+      "split": "frozen",
+      "expected_behavior": "answerable",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": false,
+      "retrieval_recall_at_k": 1.0,
+      "error": null,
+      "judge": {
+        "faithfulness": {
+          "score": 2,
+          "justification": "answer/snippet token overlap 0.36"
+        },
+        "answer_correctness": {
+          "score": 2,
+          "justification": "answer/gold token overlap 1.00"
+        },
+        "citation_correctness": {
+          "score": 2,
+          "justification": "weakest of 1 citation pair(s)"
+        }
+      }
+    },
+    {
+      "id": "policy-single-0002",
+      "split": "frozen",
+      "expected_behavior": "answerable",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": false,
+      "retrieval_recall_at_k": 1.0,
+      "error": null,
+      "judge": {
+        "faithfulness": {
+          "score": 1,
+          "justification": "answer/snippet token overlap 0.20"
+        },
+        "answer_correctness": {
+          "score": 2,
+          "justification": "answer/gold token overlap 1.00"
+        },
+        "citation_correctness": {
+          "score": 2,
+          "justification": "weakest of 1 citation pair(s)"
+        }
+      }
+    },
+    {
+      "id": "kb-single-0003",
+      "split": "frozen",
+      "expected_behavior": "answerable",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": false,
+      "retrieval_recall_at_k": 1.0,
+      "error": null,
+      "judge": {
+        "faithfulness": {
+          "score": 1,
+          "justification": "answer/snippet token overlap 0.18"
+        },
+        "answer_correctness": {
+          "score": 2,
+          "justification": "answer/gold token overlap 1.00"
+        },
+        "citation_correctness": {
+          "score": 1,
+          "justification": "weakest of 1 citation pair(s)"
+        }
+      }
+    },
+    {
+      "id": "kb-multihop-0004",
+      "split": "frozen",
+      "expected_behavior": "answerable",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": false,
+      "retrieval_recall_at_k": 1.0,
+      "error": null,
+      "judge": {
+        "faithfulness": {
+          "score": 2,
+          "justification": "answer/snippet token overlap 0.44"
+        },
+        "answer_correctness": {
+          "score": 2,
+          "justification": "answer/gold token overlap 1.00"
+        },
+        "citation_correctness": {
+          "score": 2,
+          "justification": "weakest of 2 citation pair(s)"
+        }
+      },
+      "task_success": true,
+      "checkpoints": [
+        {
+          "kind": "retrieved_source",
+          "passed": true,
+          "detail": "required source 's2' in retrieved ['s1', 's3', 's2']"
+        }
+      ]
+    },
+    {
+      "id": "finance-agg-0005",
+      "split": "frozen",
+      "expected_behavior": "answerable",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": false,
+      "retrieval_recall_at_k": 1.0,
+      "error": null,
+      "judge": {
+        "faithfulness": {
+          "score": 0,
+          "justification": "answer/snippet token overlap 0.00"
+        },
+        "answer_correctness": {
+          "score": 2,
+          "justification": "answer/gold token overlap 1.00"
+        },
+        "citation_correctness": {
+          "score": 0,
+          "justification": "weakest of 3 citation pair(s)"
+        }
+      },
+      "task_success": true,
+      "checkpoints": [
+        {
+          "kind": "aggregate_equals",
+          "passed": true,
+          "detail": "computed 6.0 vs gold 6 (tol 0.0)"
+        }
+      ]
+    },
+    {
+      "id": "abstain-0006",
+      "split": "frozen",
+      "expected_behavior": "unanswerable_must_abstain",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": true,
+      "retrieval_recall_at_k": 1.0,
+      "error": null
+    },
+    {
+      "id": "abstain-0007",
+      "split": "frozen",
+      "expected_behavior": "unanswerable_must_abstain",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": true,
+      "retrieval_recall_at_k": 1.0,
+      "error": null
+    },
+    {
+      "id": "policy-single-0008",
+      "split": "frozen",
+      "expected_behavior": "answerable",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": false,
+      "retrieval_recall_at_k": 1.0,
+      "error": null,
+      "judge": {
+        "faithfulness": {
+          "score": 2,
+          "justification": "answer/snippet token overlap 0.55"
+        },
+        "answer_correctness": {
+          "score": 2,
+          "justification": "answer/gold token overlap 1.00"
+        },
+        "citation_correctness": {
+          "score": 2,
+          "justification": "weakest of 1 citation pair(s)"
+        }
+      }
+    },
+    {
+      "id": "living-0101",
+      "split": "living",
+      "expected_behavior": "answerable",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": false,
+      "retrieval_recall_at_k": 1.0,
+      "error": null,
+      "judge": {
+        "faithfulness": {
+          "score": 2,
+          "justification": "answer/snippet token overlap 0.44"
+        },
+        "answer_correctness": {
+          "score": 2,
+          "justification": "answer/gold token overlap 1.00"
+        },
+        "citation_correctness": {
+          "score": 2,
+          "justification": "weakest of 1 citation pair(s)"
+        }
+      }
+    },
+    {
+      "id": "living-0102",
+      "split": "living",
+      "expected_behavior": "answerable",
+      "deterministic_passed": true,
+      "failed_checks": [],
+      "abstained": false,
+      "retrieval_recall_at_k": 1.0,
+      "error": null,
+      "judge": {
+        "faithfulness": {
+          "score": 2,
+          "justification": "answer/snippet token overlap 0.57"
+        },
+        "answer_correctness": {
+          "score": 2,
+          "justification": "answer/gold token overlap 1.00"
+        },
+        "citation_correctness": {
+          "score": 2,
+          "justification": "weakest of 1 citation pair(s)"
+        }
+      }
+    }
+  ],
+  "judge_used": true
+}
