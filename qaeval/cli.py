@@ -99,18 +99,19 @@ def cmd_run(args) -> int:
 
 
 def cmd_gate(args) -> int:
-    cases = _load_cases(args)
-    adapter = _load_adapter(args.adapter)
-    judge = _load_judge(args.judge, enabled=not args.no_judge)
-    results = run_suite(adapter, cases, judge=judge, recall_k=args.k)
-    sb = aggregate(results)
     # `gate` requires a baseline; a missing file must fail hard rather than
-    # silently skip Tier 2 and let a regression slip through.
+    # silently skip Tier 2 and let a regression slip through. Checked before
+    # the suite runs, so a bad path costs no adapter or judge calls.
     if not Path(args.baseline).exists():
         raise SystemExit(
             f"gate: baseline {args.baseline!r} not found. Create one with "
             f"`qaeval baseline --out {args.baseline}` on a known-green commit."
         )
+    cases = _load_cases(args)
+    adapter = _load_adapter(args.adapter)
+    judge = _load_judge(args.judge, enabled=not args.no_judge)
+    results = run_suite(adapter, cases, judge=judge, recall_k=args.k)
+    sb = aggregate(results)
     baseline = load_baseline(args.baseline)
     gate = evaluate_gate(sb, baseline)
     print(console_summary(sb, gate))

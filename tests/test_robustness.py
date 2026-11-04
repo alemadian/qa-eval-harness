@@ -254,3 +254,16 @@ def test_wrong_typed_golden_line_reports_file_and_line(tmp_path):
     not_object.write_text("5\n")
     with pytest.raises(ValueError, match=r"not_object\.jsonl:1:"):
         load_jsonl(not_object)
+
+
+def test_gate_missing_baseline_fails_before_running_the_suite(tmp_path, monkeypatch):
+    # the missing-baseline exit must come before any adapter or judge call, so
+    # a typo'd --baseline path cannot spend a paid judge's budget first
+    import qaeval.cli as cli
+
+    def suite_must_not_run(*args, **kwargs):
+        raise AssertionError("run_suite called before the baseline check")
+
+    monkeypatch.setattr(cli, "run_suite", suite_must_not_run)
+    with pytest.raises(SystemExit, match="not found"):
+        main(["gate", "--data", GOLDEN, "--baseline", str(tmp_path / "nope.json")])
