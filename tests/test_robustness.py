@@ -225,3 +225,13 @@ def test_scoreboard_records_judge_identity():
     assert sb.judge_model_id == "fake-judge-v1"
     assert sb.judge_prompt_fingerprint
     assert sb.to_dict()["judge_model_id"] == "fake-judge-v1"
+
+
+# --------------------------------------------------------------------------- #
+# Regressions from the 2026-11 pre-release review                              #
+# --------------------------------------------------------------------------- #
+def test_judge_spec_without_factory_fails_cleanly():
+    # --judge gets the same clean 'module:factory' error as --adapter, not an
+    # AttributeError about an empty attribute name
+    with pytest.raises(SystemExit, match="module:factory"):
+        main(["run", "--data", GOLDEN, "--judge", "qaeval.judges.client"])
