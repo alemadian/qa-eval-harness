@@ -150,7 +150,7 @@ qaeval run --data data/golden
 qaeval baseline --data data/golden --out baseline.json
 
 # 3) run the CI gate against the buggy split; it BLOCKS and exits non-zero
-qaeval gate --data data/golden_buggy --baseline baseline.json; echo $?   # -> 1
+qaeval gate --data data/golden_buggy --adapter qaeval.buggy_hub:make_adapter --baseline baseline.json; echo $?   # -> 1
 
 # 4) judge-vs-human calibration on the hand-labeled subset
 qaeval calibrate --data data/golden --labels data/calibration/human_labels.jsonl
