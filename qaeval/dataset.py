@@ -26,7 +26,7 @@ def load_jsonl(path: str | Path) -> list[GoldenCase]:
                 continue
             try:
                 case = GoldenCase.from_dict(json.loads(line))
-            except (json.JSONDecodeError, ValueError) as exc:
+            except (json.JSONDecodeError, ValueError, TypeError, AttributeError) as exc:
                 raise ValueError(f"{path}:{lineno}: {exc}") from exc
             if case.id in seen:
                 raise ValueError(f"{path}:{lineno}: duplicate case id {case.id!r}")

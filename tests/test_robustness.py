@@ -235,3 +235,22 @@ def test_judge_spec_without_factory_fails_cleanly():
     # AttributeError about an empty attribute name
     with pytest.raises(SystemExit, match="module:factory"):
         main(["run", "--data", GOLDEN, "--judge", "qaeval.judges.client"])
+
+
+def test_wrong_typed_golden_line_reports_file_and_line(tmp_path):
+    # a wrong-typed field or a non-object line is a malformed line, so it must
+    # raise with the file and line number like every other load error
+    import json
+    from qaeval.dataset import load_jsonl
+    good = {"id": "c1", "question": "q", "sources": [{"id": "s1", "text": "t"}],
+            "gold_answer": "t", "gold_source_ids": ["s1"],
+            "expected_behavior": "answerable"}
+    bad_field = tmp_path / "bad_field.jsonl"
+    bad_field.write_text(json.dumps(good) + "\n"
+                         + json.dumps({**good, "id": "c2", "gold_source_ids": 5}) + "\n")
+    with pytest.raises(ValueError, match=r"bad_field\.jsonl:2:"):
+        load_jsonl(bad_field)
+    not_object = tmp_path / "not_object.jsonl"
+    not_object.write_text("5\n")
+    with pytest.raises(ValueError, match=r"not_object\.jsonl:1:"):
+        load_jsonl(not_object)
