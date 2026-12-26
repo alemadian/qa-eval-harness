@@ -378,3 +378,10 @@ examples/          real-adapter + real-judge skeletons, CI wiring for your repo
 - Drift detection compares against a trailing window in a local JSONL time
   series. Real deployments should ship that series somewhere durable and page
   through their own alerting; the `notify` hook is where that wiring goes.
+
+## Author
+
+Built by [Al Emadian](https://alemadian.com). Two siblings live by the same
+cite-or-abstain rule: [claimcheck](https://github.com/alemadian/claimcheck)
+reviews marketing copy, and [pincite](https://github.com/alemadian/pincite)
+answers questions from pinned sources.
